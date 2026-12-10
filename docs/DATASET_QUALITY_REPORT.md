@@ -22,4 +22,6 @@ Near-duplicate families are grouped before the split using curated family member
 
 Run `python -m scripts.prepare_dataset` from the repository root. Raw files, processed records and embedding caches are excluded from Git and the Docker image.
 
+The locally verified import checkpoint held 928 of 1,556 KB rows at 768 dimensions after Gemini returned HTTP 429 and interrupted batch processing. The profile remained incomplete and unavailable for default retrieval. The smaller real-provider fixture used a separately identified six-vector profile. The hosted storage count was zero at its last check because runtime and ingestion credentials were pending. Checkpoints and cached vectors can be reused.
+
 Source attribution is Alexander Meau, MIT. [Dataset card](https://huggingface.co/datasets/ameau01/synthetic-it-support-tickets).
