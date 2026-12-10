@@ -15,7 +15,7 @@ from backend.app.core.rules import TAXONOMY, event, valid_pair
 from backend.app.core.transport import TRANSPORT_ERRORS
 from backend.app.repositories.postgres import DomainError, fail
 from backend.app.schemas.contracts import (
-    AnalysisView, ChangeStatus, Feedback, Filters, Intake, Resolution, TicketView,
+    AnalysisView, ChangeStatus, Feedback, Filters, Intake, Resolution, SignIn, TicketView,
 )
 from backend.app.services import analytics
 from backend.app.services.analysis import run_analysis
@@ -127,6 +127,20 @@ def analysis_projection(row, actor):
                 for path in row["recommendation"]["paths"]
             ]}
     return row
+
+
+@router.post("/auth/login")
+def login(request: Request, body: SignIn):
+    ip = request.client.host if request.client else "unknown"
+    request.app.state.limit.check(("login", ip), 8, 60)
+    try:
+        return request.app.state.auth.login(body.email, body.password)
+    except AccessDenied:
+        fail(403, "invitation_required", "This account must be invited to the service desk.")
+    except (AuthenticationUnavailable, *TRANSPORT_ERRORS):
+        fail(503, "authentication_unavailable", "Authentication is currently unavailable.")
+    except Exception:
+        fail(401, "invalid_credentials", "The sign-in details could not be verified.")
 
 
 @router.get("/session")

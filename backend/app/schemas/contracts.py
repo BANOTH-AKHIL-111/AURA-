@@ -15,6 +15,13 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class SignIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=254)]
+    password: str = Field(min_length=1, max_length=200, repr=False)
+
+
 class Status(StrEnum):
     open = "open"
     in_progress = "in_progress"

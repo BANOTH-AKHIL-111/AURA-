@@ -22,6 +22,6 @@ Near-duplicate families are grouped before the split using curated family member
 
 Run `python -m scripts.prepare_dataset` from the repository root. Raw files, processed records and embedding caches are excluded from Git and the Docker image.
 
-The locally verified import checkpoint held 928 of 1,556 KB rows at 768 dimensions after Gemini returned HTTP 429 and interrupted batch processing. The profile remained incomplete and unavailable for default retrieval. The smaller real-provider fixture used a separately identified six-vector profile. The hosted storage count was zero at its last check because runtime and ingestion credentials were pending. Checkpoints and cached vectors can be reused.
+The hosted import checkpoint contains 928 of 1,556 KB rows, all verified at 768 dimensions. A resume request for the remaining 628 returned HTTP 429 with an explicit daily-quota violation, so the importer stopped. The profile remains inactive. The current exact Top-5 check returned descending scores of 1.00000, 0.95773, 0.94591, 0.94563 and 0.94442 for a known mouse case. Exactly 0.85 qualifies. The importer budgets up to 50 embedding inputs and an estimated 20,000 input tokens per rolling minute, retries transient errors with bounded exponential backoff, and validates the expected ID set and dimensions before activation.
 
 Source attribution is Alexander Meau, MIT. [Dataset card](https://huggingface.co/datasets/ameau01/synthetic-it-support-tickets).

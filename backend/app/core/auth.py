@@ -32,6 +32,11 @@ class Auth:
         user = self.client().auth.get_user(token).user
         return self.actor(user)
 
+    def login(self, email, password):
+        session = self.client().auth.sign_in_with_password({"email": email, "password": password}).session
+        self.actor(session.user)
+        return {"access_token": session.access_token, "expires_in": session.expires_in}
+
     @staticmethod
     def actor(user):
         metadata = user.app_metadata or {}

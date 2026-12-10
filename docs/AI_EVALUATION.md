@@ -2,7 +2,9 @@
 
 ## Verified model access
 
-A small structured-output request verified `gemini-3.6-flash`. An independent test embedding verified `gemini-embedding-001` at 768 dimensions. The local configuration stores these verified model IDs separately from the key. Gemini rejected the initial 7.5-second request timeout for newer Flash models, so the implemented configuration uses a 12-second call timeout and a 55-second workflow budget. Quotas and pricing for this account have not been measured.
+The configured generation model is `gemini-3.5-flash-lite` for classification and resolution. Live metadata and structured JSON requests verified both schemas. The existing embedding profile remains `gemini-embedding-001` at 768 dimensions. The runtime uses a 12-second call timeout and a 55-second workflow budget.
+
+The Flash Lite branch check used a synthetic mouse incident, real hosted vectors and a cached real query vector. In a scoped candidate set with a known match it returned a grounded recommendation with one validated citation. With five candidates below 0.85 it returned tentative guidance with no citations. Both required human review. The active application still excludes the partial hosted KB.
 
 ## Branch tests
 

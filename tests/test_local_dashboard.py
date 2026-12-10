@@ -1,6 +1,10 @@
+from unittest.mock import Mock
+from uuid import UUID
+
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.core.auth import AccessDenied, Actor
 from backend.app.core.config import Settings
 from backend.app.main import create_app
 
@@ -21,3 +25,24 @@ def test_local_dashboard_is_confined_to_the_development_host(enabled, env, peer,
         assert response.status_code == expected
         if expected == 200:
             assert response.json()["role"] == "analyst"
+
+
+def test_production_auth_allows_invited_analyst_session():
+    actor = Actor(UUID("2388f396-f328-4990-980d-7c440aa37ea0"), "analyst", "Service Desk")
+    auth = Mock()
+    auth.login.return_value = {"access_token": "test-token", "expires_in": 3600}
+    auth.identify.return_value = actor
+    app = create_app(settings=Settings(app_env="production"), auth=auth)
+    credentials = {"email": "analyst@example.test", "password": " test password "}
+    with TestClient(app) as client:
+        assert client.get("/api/session").status_code == 401
+        login = client.post("/api/auth/login", json=credentials)
+        assert login.status_code == 200
+        assert login.headers["Cache-Control"] == "no-store"
+        auth.login.assert_called_once_with(credentials["email"], credentials["password"])
+        session = client.get("/api/session", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
+        assert session.json()["role"] == "analyst"
+        auth.identify.assert_called_once_with("test-token")
+
+        auth.login.side_effect = AccessDenied
+        assert client.post("/api/auth/login", json=credentials).status_code == 403

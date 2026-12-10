@@ -30,7 +30,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--save", action="store_true", help="Write verified model IDs to the ignored .env.")
     args = parser.parse_args()
-    service = Gemini(load_settings())
+    settings = load_settings()
+    service = Gemini(settings)
     with service.client() as client:
         available = sorted(model.name.removeprefix("models/") for model in client.models.list() if model.name)
     generations = sorted(
@@ -42,10 +43,10 @@ def main():
     print("Stable generation candidates:", ", ".join(generations))
     print("Stable embedding candidates:", ", ".join(embeddings))
     flash = embedding = None
-    preferred = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"]
+    preferred = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash"]
     candidates = [name for name in preferred if name in generations]
     candidates += [name for name in generations if name not in candidates]
-    for model in candidates[:4]:
+    for model in ([settings.gemini_model] if settings.gemini_model else candidates[:4]):
         try:
             result = service.generate("Return category Hardware for a mouse failure or Network for a router fault.",
                                       {"description": "The USB mouse does not move the pointer."},
@@ -57,7 +58,7 @@ def main():
             break
         except (errors.APIError, ValueError) as error:
             print(f"Generation probe failed for {model}: {getattr(error, 'code', type(error).__name__)}")
-    for model in embeddings[:2]:
+    for model in ([settings.embedding_model] if settings.embedding_model else embeddings[:2]):
         try:
             service.embeddings(["A redacted laptop trackpad is unresponsive."], model=model)
             embedding = model

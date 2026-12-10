@@ -10,5 +10,6 @@
 | Browser | Headless Edge passed sign-in, intake, analysis, queue, feedback, resolution, reload persistence and mobile analytics navigation with test auth, test provider and local pgvector. |
 | Container | The Linux amd64 image started as user `aura`. At `http://127.0.0.1:18000/`, the frontend loaded and liveness returned 200. Readiness returned the expected 503 without runtime DB configuration. |
 | Supabase | Both migrations applied, pgvector 0.8.2 present, nine RLS-enabled application tables, anonymous SELECT denied, and no security-advisor findings at the core migration check. |
+| Hosted runtime follow-up | Verified TLS logins using non-admin runtime and importer roles. A rolled-back test as the runtime role verified ticket insert, owner read, audit insert and cross-owner denial. The locally running frontend, health and hosted database readiness returned HTTP 200. The 28 automated tests passed again. |
 
 Run the isolated test suite with the [README commands](../README.md#local-setup). Live hosted startup, public HTTPS and Azure automatic deployment require separate verification. No MTTR improvement figures have been measured.

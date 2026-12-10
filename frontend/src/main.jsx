@@ -536,10 +536,43 @@ function Analytics({ client }) {
         <pre>{JSON.stringify(run.summary, null, 2)}</pre></details>) : <Empty>No recorded evaluation results yet.</Empty>}</State></section></>
 }
 
+function SignIn({ onLogin }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      await onLogin({ email: fields.get('email'), password: fields.get('password') })
+    } catch (failure) {
+      setError(failure.status === 401 ? failure.message : friendlyError(failure, 'Unable to sign in. Please retry.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <main><Header title="Sign in to AURA+" />
+    <form className="panel action-form" onSubmit={submit}>
+      <label>Email<input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+      <label>Password<input name="password" type="password" autoComplete="current-password" maxLength={200} required /></label>
+      {error && <p className="notice danger" role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    </form></main>
+}
+
 function App() {
   const [locationPath, setLocationPath] = useState(location.pathname)
   const [mobile, setMobile] = useState(false)
-  const client = api
+  const [token, setToken] = useState(() => sessionStorage.getItem('aura.session') || '')
+  const signOut = React.useCallback(() => {
+    sessionStorage.removeItem('aura.session')
+    setToken('')
+  }, [])
+  const client = React.useCallback((path, options) => api(path, { ...options, token }).catch(error => {
+    if (error.status === 401 && token && sessionStorage.getItem('aura.session') === token) signOut()
+    throw error
+  }), [token, signOut])
   const session = useRemote(() => client('/session'), [client])
   useEffect(() => {
     const change = () => { setLocationPath(location.pathname); setMobile(false) }
@@ -552,9 +585,12 @@ function App() {
     window.scrollTo(0, 0)
   }
   const user = session.data
-  if (!user) return <main><Header title="Dashboard" />
-    {session.error?.status === 401 ? <Empty>Open AURA+ on the local development host to use this workspace.</Empty>
-      : <State remote={session}>{() => null}</State>}</main>
+  if (!user && session.error?.status === 401) return <SignIn onLogin={async body => {
+    const response = await api('/auth/login', { method: 'POST', body })
+    sessionStorage.setItem('aura.session', response.access_token)
+    setToken(response.access_token)
+  }} />
+  if (!user) return <main><State remote={session}>{() => null}</State></main>
   const analyst = user?.role === 'analyst'
   const segments = locationPath.split('/').filter(Boolean)
   let page
@@ -576,7 +612,7 @@ function App() {
     })}</nav>
   </aside><div className="workspace-body"><div className="topbar"><button className="icon-button mobile-toggle" aria-label="Toggle navigation"
     aria-expanded={mobile} onClick={() => setMobile(!mobile)}>{mobile ? <X size={20} /> : <Menu size={20} />}</button>
-    <span>AURA+ Service Desk</span></div>
+    <span>AURA+ Service Desk</span>{token && <button className="secondary topbar-note" onClick={signOut}>Sign out</button>}</div>
     <main>{page}</main></div>
   </div>
 }
