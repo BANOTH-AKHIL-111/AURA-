@@ -4,12 +4,12 @@ import re
 import time
 from collections.abc import Callable
 
-import httpx
 from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
 
 from backend.app.core.rules import TAXONOMY, event, priority, redact, retrieval_text, valid_pair
+from backend.app.core.transport import TRANSPORT_ERRORS
 from backend.app.schemas.contracts import Classification, RecommendationDraft
 
 STEPS = {
@@ -192,7 +192,7 @@ def run_analysis(settings, ai, repo, actor, ticket):
                     raise ModelUnavailable("analysis_deadline")
                 try:
                     return operation(min(12000, remaining))
-                except (httpx.TransportError, errors.APIError, ValidationError) as error:
+                except (errors.APIError, ValidationError, *TRANSPORT_ERRORS) as error:
                     transient = not isinstance(error, errors.APIError) or error.code in {408, 429, 500, 502, 503, 504}
                     # Avoid a second paid request on quota exhaustion.
                     if attempt or not transient or getattr(error, "code", None) == 429:

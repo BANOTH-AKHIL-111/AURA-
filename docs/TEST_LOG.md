@@ -2,7 +2,7 @@
 
 | Check | Evidence |
 |---|---|
-| Pytest and HTTPX with isolated pgvector | 27 passed. The integration suite exercised PostgreSQL queries, RLS and scoped access, idempotency, actor audit, threshold routing, feedback, status, confirmed resolution and MTTR. Gemini output and user authentication were doubled for deterministic tests. |
+| Pytest and HTTPX with isolated pgvector | 28 passed locally, including the regression for the Gemini SDK's transport reset. GitHub Actions passed all 27 tests before that regression test was added. The integration suite exercised PostgreSQL queries, RLS and scoped access, idempotency, actor audit, threshold routing, feedback, status, confirmed resolution and MTTR. Gemini output and user authentication were doubled for deterministic tests. |
 | Model connectivity | Structured response and 768-dimensional embedding calls succeeded against the verified Gemini models. |
 | Real provider plus local pgvector | Known case produced a cited grounded recommendation. Weak and ambiguous inputs produced tentative guidance. Three unjudged held-out cases were measured separately. |
 | Dataset preparation | 1,945 valid records and zero shared scenario groups across KB and held-out data. Original SHA-256 verified. |

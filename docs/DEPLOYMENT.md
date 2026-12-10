@@ -2,7 +2,7 @@
 
 ## Target and configuration
 
-Use existing GitHub repository `BANOTH-AKHIL-111/AURA-`, release branch `main`, and private GHCR image `ghcr.io/banoth-akhil-111/aura-plus`. Publishing does not require public package visibility. Azure target is Azure for Students, resource group `hcl-fde-rg`, proposed environment `hcl-fde-env` in Malaysia West, app `aura-plus`. Initial sizing is 0.25 vCPU, 0.5 GiB, one maximum replica with scale-to-zero, external HTTPS ingress and target port 8000.
+Use existing GitHub repository `BANOTH-AKHIL-111/AURA-`, release branch `main`, and GHCR image `ghcr.io/banoth-akhil-111/aura-plus`. Release is gated until the registry access scope is approved. Azure target is Azure for Students, resource group `hcl-fde-rg`, proposed environment `hcl-fde-env` in Malaysia West, app `aura-plus`. Initial sizing is 0.25 vCPU, 0.5 GiB, one maximum replica with scale-to-zero, external HTTPS ingress and target port 8000.
 
 Bootstrap once the environment and permissions are available. Use the tested immutable image digest with a dedicated read-only private GHCR credential for Azure. Put the restricted PostgreSQL DSN and Gemini key in Azure Container Apps Secrets. Map `DATABASE_URL` and `GEMINI_API_KEY` from secret references. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, verified Gemini IDs, active KB version and `APP_ENV=production` as runtime settings. Supabase admin and secret keys are local operator credentials for provisioning only.
 

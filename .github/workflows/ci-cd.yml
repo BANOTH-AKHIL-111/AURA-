@@ -10,6 +10,7 @@ permissions:
 
 env:
   IMAGE: ghcr.io/banoth-akhil-111/aura-plus
+  PUBLISH_IMAGE: ${{ vars.AURA_GHCR_RELEASE_APPROVED }}
 
 jobs:
   verify:
@@ -56,18 +57,20 @@ jobs:
           curl -fsS --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/health
           curl -fsS http://127.0.0.1:8000/ | grep -F 'AURA+'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/ready)" = 503
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$PUBLISH_IMAGE" == true ]]; then
             docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > image.tar.gz
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo 'Release paused. The GHCR package access scope requires owner approval.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && vars.AURA_GHCR_RELEASE_APPROVED == 'true'
         with:
           name: verified-image
           path: image.tar.gz
           retention-days: 1
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AURA_GHCR_RELEASE_APPROVED == 'true'
     needs: verify
     runs-on: ubuntu-latest
     permissions:

@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from httpx2 import ReadError
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -41,6 +42,8 @@ class GeminiDouble:
         assert all("password:" not in line for line in texts)
         if self.mode == "failure":
             raise ModelUnavailable("provider_quota")
+        if self.mode == "offline":
+            raise ReadError("Connection reset")
         return [[0.0, 1.0] + [0.0] * 766] if self.mode == "weak" else [[1.0] + [0.0] * 767]
 
     def generate(self, system, payload, schema, max_tokens, **kwargs):
@@ -50,6 +53,8 @@ class GeminiDouble:
             assert "test-secret-value" not in str(payload)
             if self.mode == "failure":
                 raise ModelUnavailable("provider_quota")
+            if self.mode == "offline":
+                raise ReadError("Connection reset")
             return schema(category="Hardware", subcategory="Mouse", proposed_priority="P4", impact="low",
                           urgency="medium", confidence=.80, reason="Mouse problem.", uncertain=False, missing_information=[])
         assert schema == RecommendationDraft
@@ -181,6 +186,7 @@ def test_core_lifecycle_scope_and_audit(live):
     ("weak", "tentative_ai", "weak_historical_evidence"),
     ("conflict", "none", "conflicting_evidence"),
     ("failure", "none", "classification_unavailable"),
+    ("offline", "tentative_ai", "embedding_unavailable"),
     ("invented", "none", "unsupported_or_missing_recommendation"),
 ])
 def test_review_fallbacks(live, mode, source, reason):

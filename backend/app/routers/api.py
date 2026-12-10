@@ -5,7 +5,6 @@ from time import monotonic
 from typing import Annotated
 from uuid import UUID
 
-import httpx
 import psycopg
 from psycopg_pool import PoolTimeout
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
@@ -13,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.app.core.auth import AccessDenied, AuthenticationUnavailable
 from backend.app.core.rules import TAXONOMY, event, valid_pair
+from backend.app.core.transport import TRANSPORT_ERRORS
 from backend.app.repositories.postgres import DomainError, fail
 from backend.app.schemas.contracts import (
     AnalysisView, ChangeStatus, Feedback, Filters, Intake, Resolution, SignIn, TicketView,
@@ -55,7 +55,7 @@ def identity(request: Request, token: Annotated[HTTPAuthorizationCredentials | N
         actor = request.app.state.auth.identify(token.credentials)
     except AccessDenied:
         fail(403, "invitation_required", "This account must be invited to the service desk.")
-    except (AuthenticationUnavailable, httpx.TransportError):
+    except (AuthenticationUnavailable, *TRANSPORT_ERRORS):
         fail(503, "authentication_unavailable", "Authentication is currently unavailable.")
     except Exception as error:
         event("authentication_failed", error_type=type(error).__name__)
@@ -123,7 +123,7 @@ def login(request: Request, body: SignIn):
         return request.app.state.auth.login(body.email, body.password)
     except AccessDenied:
         fail(403, "invitation_required", "This account must be invited to the service desk.")
-    except (AuthenticationUnavailable, httpx.TransportError):
+    except (AuthenticationUnavailable, *TRANSPORT_ERRORS):
         fail(503, "authentication_unavailable", "Authentication is currently unavailable.")
     except Exception:
         fail(401, "invalid_credentials", "The sign-in details could not be verified.")

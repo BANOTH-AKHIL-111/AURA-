@@ -8,6 +8,7 @@ from google.genai import errors
 from pydantic import BaseModel
 
 from backend.app.core.config import load_settings
+from backend.app.core.transport import TRANSPORT_ERRORS
 from backend.app.services.analysis import Gemini, ModelUnavailable
 
 
@@ -78,5 +79,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (errors.APIError, ModelUnavailable, OSError) as error:
+    except (errors.APIError, ModelUnavailable, OSError, *TRANSPORT_ERRORS) as error:
         raise SystemExit(f"Gemini probe could not finish ({getattr(error, 'code', type(error).__name__)}).") from None

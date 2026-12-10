@@ -6,3 +6,4 @@ psycopg[binary,pool]
 supabase
 google-genai
 httpx
+httpx2

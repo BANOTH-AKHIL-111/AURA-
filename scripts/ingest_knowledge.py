@@ -5,13 +5,13 @@ import json
 import time
 from pathlib import Path
 
-import httpx
 import psycopg
 from dotenv import dotenv_values
 from google.genai import errors
 from psycopg.types.json import Jsonb
 
 from backend.app.core.config import load_settings
+from backend.app.core.transport import TRANSPORT_ERRORS
 from backend.app.services.analysis import Gemini, ModelUnavailable, checked_vector
 
 DETAILS = ("ticket_type", "impact", "urgency", "affected_users", "symptoms", "network_logs", "system_logs",
@@ -29,7 +29,7 @@ def embeddings(client, pending):
     for attempt in range(3):
         try:
             return client.embeddings(texts, timeout_ms=15000)
-        except (httpx.TransportError, errors.APIError) as error:
+        except (errors.APIError, *TRANSPORT_ERRORS) as error:
             code = getattr(error, "code", None)
             if attempt == 2 or (code is not None and code not in {408, 429, 500, 502, 503, 504}):
                 raise ModelUnavailable("embedding_quota_or_provider_failure") from None
@@ -146,6 +146,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (psycopg.Error, ModelUnavailable, httpx.TransportError) as error:
+    except (psycopg.Error, ModelUnavailable, *TRANSPORT_ERRORS) as error:
         raise SystemExit(f"Ingestion stopped ({getattr(error, 'code', type(error).__name__)}). "
                          "Committed batches can be resumed.") from None
