@@ -50,7 +50,7 @@ jobs:
         run: npm run build --prefix frontend
       - name: Build and smoke-test image
         run: |
-          docker build --platform linux/amd64 --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --label "org.opencontainers.image.revision=${GITHUB_SHA}" -t "$IMAGE:$GITHUB_SHA" .
+          docker build --platform linux/amd64 --provenance=false --sbom=false --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --label "org.opencontainers.image.revision=${GITHUB_SHA}" -t "$IMAGE:$GITHUB_SHA" .
           docker run -d --name aura-smoke -p 127.0.0.1:8000:8000 "$IMAGE:$GITHUB_SHA"
           trap 'docker logs aura-smoke; docker rm -f aura-smoke' EXIT
           curl -fsS --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/health
@@ -86,7 +86,7 @@ jobs:
         run: |
           docker load -i image.tar.gz
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$GITHUB_SHA"
+          docker push --platform linux/amd64 "$IMAGE:$GITHUB_SHA"
           digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA" | grep -F "$IMAGE@sha256:" | head -1)
           test -n "$digest"
           echo "image=$digest" >> "$GITHUB_OUTPUT"

@@ -36,6 +36,8 @@ Copy the template only if `.env` does not already exist. Set `SUPABASE_URL` and 
 
 Apply the [migrations](supabase/migrations) using the documented migration process. On the dedicated project, the operator can set an admin Session pooler DSN and run `python -m scripts.provision_runtime` to configure the restricted runtime role. Admit only intended Auth user IDs by setting their trusted `app_metadata.aura_access` to true. Supply `role=analyst` and `assignment_group=Service Desk` for analysts. Requester accounts do not need an analyst role. Users without the access flag cannot call protected APIs.
 
+For an approved test account, set `SUPABASE_SECRET_KEY` from the dedicated project's API Keys settings in the ignored local file and run `python -m scripts.create_demo_account <approved-email> --analyst`. Enter the password only at the hidden prompt. Omit `--analyst` for a requester. The script creates a confirmed test account without sending email.
+
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 .\.venv\Scripts\python.exe -m pytest -q

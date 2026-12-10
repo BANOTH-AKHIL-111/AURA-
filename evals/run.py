@@ -8,6 +8,7 @@ from uuid import uuid4
 import psycopg
 from dotenv import dotenv_values
 from psycopg.types.json import Jsonb
+from pydantic import SecretStr
 
 from backend.app.core.auth import Actor
 from backend.app.core.config import load_settings
@@ -94,8 +95,13 @@ def main():
     parser.add_argument("--reviewer-labels", type=Path)
     parser.add_argument("--limit", type=int, default=3)
     parser.add_argument("--record", action="store_true")
+    parser.add_argument("--local", action="store_true", help="Use the isolated loopback pgvector database.")
     args = parser.parse_args()
     settings = load_settings()
+    if args.local:
+        settings = settings.model_copy(update={"database_url": SecretStr(
+            "postgresql://aura_runtime@127.0.0.1:55431/postgres",
+        )})
     if not (settings.gemini_model and settings.embedding_model and settings.database_url.get_secret_value()):
         raise SystemExit("Verify both models, configure runtime access and complete KB ingestion first.")
     rows = [json.loads(line) for line in (args.dir / "held_out.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -135,7 +141,8 @@ def main():
     Path(".aura-local/evaluation.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     if args.record:
-        admin = dotenv_values(".env").get("SUPABASE_ADMIN_DATABASE_URL")
+        admin = ("postgresql://postgres@127.0.0.1:55431/postgres" if args.local
+                 else dotenv_values(".env").get("SUPABASE_ADMIN_DATABASE_URL"))
         if not admin:
             raise SystemExit("The evaluation ran locally; provide the dedicated admin DSN to record results.")
         with psycopg.connect(admin, connect_timeout=8) as conn:
