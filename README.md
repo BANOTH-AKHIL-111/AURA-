@@ -4,7 +4,7 @@
 
 Enterprise IT support analysts spend time classifying tickets, prioritizing incidents and looking for known resolutions. AURA+ persists intake, classifies with Gemini, retrieves the Top-5 comparable resolved incidents, offers evidence-backed diagnostic guidance and routes cases for analyst review. Analysts record corrections and feedback, confirm actual restoration and compare observed resolution durations across handling methods.
 
-**Status:** Application code, isolated database tests and Supabase migrations are in place. See the [test log](docs/TEST_LOG.md) and [deployment status](docs/DEPLOYMENT.md) for evidence and remaining steps.
+**Status:** GitHub `main` has a verified public GHCR release. Azure provisioning is pending after a management connection reset, and the deployment identity has no subscription visibility. See the [deployment guide](docs/DEPLOYMENT.md) for the immutable release, Cloud Shell bootstrap and health checks.
 
 React, JavaScript, Vite, Tailwind CSS and Recharts form the frontend. FastAPI, Pydantic, Uvicorn, Gemini and custom Python orchestration form the backend. Pandas and PyArrow handle data preparation. Supabase Auth and PostgreSQL with pgvector provide identity and storage. Pytest and HTTPX validate the application. GitHub Actions builds a Docker image for GHCR and the Azure Container Apps release target.
 
