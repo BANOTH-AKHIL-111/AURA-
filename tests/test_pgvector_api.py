@@ -202,6 +202,36 @@ def test_review_fallbacks(live, mode, source, reason):
         assert outcome["recommendation"]["paths"][0]["historical_ticket_id"] is None
     records = request(client, "GET", "/api/tickets?review_required=true", "analyst").json()
     assert any(row["id"] == found["id"] for found in records["items"])
+    item = next(found for found in records["items"] if found["id"] == row["id"])
+    assert item["issue_excerpt"] and item["description"] is None
+    assert reason in item["review_summary"]["reason_codes"]
+    if mode == "weak":
+        assert item["review_summary"]["tentative"]
+        assert item["review_summary"]["highest_similarity"] == outcome["evidence"][0]["score"]
+
+
+def test_description_only_classifies_and_preserves_priority_on_feedback(live):
+    client, _, ai, _ = live
+    ai.mode = "strong"
+    created = request(client, "POST", "/api/tickets", body={
+        "description": "Mouse pointer stopped moving on the approved USB port.",
+    })
+    assert created.status_code == 201
+    ticket = created.json()
+    assert ticket["priority"] is None
+    path = "/api/tickets/" + ticket["id"]
+    analysis_response = request(client, "POST", path + "/analyze", body={})
+    assert analysis_response.status_code == 200, analysis_response.text
+    analyzed = analysis_response.json()
+    assert analyzed["classification"]["category"] == "Hardware"
+    assert analyzed["effective_priority"] == "P4"
+    saved = request(client, "GET", path, "analyst").json()
+    assert (saved["category"], saved["priority"]) == ("Hardware", "P4")
+    feedback = request(client, "POST", path + "/feedback", "analyst", {
+        "expected_version": saved["version"], "analysis_id": analyzed["id"], "rating": "useful",
+    })
+    assert feedback.status_code == 201
+    assert request(client, "GET", path, "analyst").json()["priority"] == "P4"
 
 
 def test_manual_closure_and_empty_evals(live):

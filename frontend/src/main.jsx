@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Activity, ArrowDownRight, ArrowLeft, ArrowRight, BookOpen, ChartNoAxesCombined, CircleAlert,
-  CircleCheck, ClipboardList, Clock3, Fingerprint, LayoutDashboard, ListFilter, LogOut, Menu, Plus,
+  Activity, ArrowLeft, ArrowRight, CircleAlert,
+  CircleCheck, ClipboardList, LayoutDashboard, Menu, Plus,
   Search, ShieldCheck, Sparkles, Ticket, X,
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -10,9 +10,8 @@ import { api, query } from './api.js'
 import './style.css'
 
 const NAV = [
-  ['/', 'Overview', LayoutDashboard], ['/tickets', 'Tickets', Ticket], ['/tickets/new', 'Create ticket', Plus],
-  ['/review', 'Review queue', ShieldCheck, true], ['/knowledge', 'Knowledge base', BookOpen, true],
-  ['/analytics', 'Analytics', ChartNoAxesCombined, true],
+  ['/', 'Dashboard', LayoutDashboard], ['/tickets/new', 'Create Ticket', Plus],
+  ['/tickets', 'Tickets', Ticket], ['/review', 'Human Review', ShieldCheck, true],
 ]
 const LABEL = { open: 'Open', in_progress: 'In progress', awaiting_clarification: 'Awaiting clarification',
   escalated: 'Escalated', resolved: 'Resolved', historical_grounded: 'Historically grounded',
@@ -38,14 +37,13 @@ function useRemote(loader, dependencies) {
   return { ...remote, refresh: () => refresh(value => value + 1) }
 }
 
-function Link({ to, children, className, onNavigate }) {
-  return <a href={to} className={className} onClick={event => {
+function Link({ to, children, className, state = {}, ariaLabel, current }) {
+  return <a href={to} className={className} aria-label={ariaLabel} aria-current={current ? "page" : undefined} onClick={event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
     event.preventDefault()
-    history.pushState({}, '', to)
+    history.pushState(state, '', to)
     window.dispatchEvent(new PopStateEvent('popstate'))
     window.scrollTo(0, 0)
-    onNavigate?.()
   }}>{children}</a>
 }
 
@@ -55,7 +53,7 @@ function Brand() {
 }
 
 function Header({ label, title, description, children }) {
-  return <div className="page-head"><div><div className="eyebrow">{label}</div><h1>{title}</h1>
+  return <div className="page-head"><div>{label && <div className="eyebrow">{label}</div>}<h1>{title}</h1>
     {description && <p>{description}</p>}</div>{children}</div>
 }
 
@@ -66,91 +64,104 @@ function Badge({ value, color }) {
   return <span className={'badge ' + style}>{display(value)}</span>
 }
 
-function State({ remote, children }) {
+function friendlyError(error, fallback) {
+  if (error.status === 429) return 'The service is busy. Please wait a moment and retry.'
+  if (error.status === 409) return 'The ticket changed or analysis is in progress. Refresh and try again.'
+  if (error.status === 422 || error.status === 403) return error.message
+  return fallback
+}
+
+function State({ remote, children, message = 'Unable to load this information. Please retry.' }) {
   if (remote.loading) return <div className="empty" role="status">Loading…</div>
   if (remote.error) return <div className="notice danger" role="alert"><CircleAlert size={17} />
-    {remote.error.message}<button className="ghost" onClick={remote.refresh}>Retry</button></div>
+    {friendlyError(remote.error, message)}<button className="ghost" onClick={remote.refresh}>Retry</button></div>
   return children(remote.data)
 }
 
 function Empty({ children }) { return <div className="empty">{children}</div> }
 
-function SignIn({ onLogin }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function submit(event) {
-    event.preventDefault()
-    const values = Object.fromEntries(new FormData(event.currentTarget))
-    setBusy(true)
-    setError('')
-    try { await onLogin(values) } catch (failure) { setError(failure.message) } finally { setBusy(false) }
-  }
-  return <div className="login-screen">
-    <div className="login-art"><Brand /><div className="login-copy"><div className="eyebrow"><i /> IT INCIDENT OPERATIONS</div>
-      <h1>Resolve with<br /><em>evidence.</em></h1><p>Classify incidents, review historical matches and track confirmed resolutions in one workspace.</p></div>
-      <div className="login-footer"><ShieldCheck size={17} /> Access for invited requesters and analysts</div>
-    </div>
-    <div className="login-main"><form className="login-form" onSubmit={submit}>
-      <div className="icon-box"><Fingerprint size={24} /></div><h2>Sign in to AURA+</h2>
-      <p className="muted">Use your invited service desk account.</p>
-      {error && <p className="notice danger" role="alert">{error}</p>}
-      <label>Email address<input name="email" type="email" autoComplete="username" placeholder="name@example.com" required /></label>
-      <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} /></button>
-    </form></div>
-  </div>
-}
-
 function Chart({ title, rows, color }) {
   return <section className="panel chart"><h2>{title}</h2>{rows.length ? <>
     <div className="sr-only">{rows.map(row => row.name + ': ' + row.count).join(', ')}</div>
-    <ResponsiveContainer width="100%" height={Math.max(164, rows.length * 36)}>
+    <ResponsiveContainer width="100%" height={Math.max(125, rows.length * 23)}>
       <BarChart layout="vertical" data={rows} margin={{ right: 12 }}>
         <CartesianGrid stroke="#24313a" horizontal={false} />
         <XAxis type="number" stroke="#91a4ad" allowDecimals={false} fontSize={11} />
         <YAxis type="category" dataKey="name" width={116} stroke="#91a4ad" fontSize={11} />
         <Tooltip cursor={{fill:'#1d2c34'}} contentStyle={{background:'#142128',border:'1px solid #2b4047',borderRadius:8}} />
-        <Bar dataKey="count" fill={color} radius={[0, 4, 4, 0]} barSize={17} isAnimationActive={false} />
+        <Bar dataKey="count" fill={color} radius={[0, 4, 4, 0]} barSize={13} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer></> : <Empty>No ticket data yet.</Empty>}</section>
 }
 
-function TicketTable({ rows }) {
-  if (!rows.length) return <Empty>No tickets match this view.</Empty>
-  return <div className="table-scroll"><table><thead><tr><th>Ticket</th><th>Category</th><th>Priority</th><th>Status</th><th>Created</th></tr></thead>
-    <tbody>{rows.map(row => <tr key={row.id}><td><Link to={'/tickets/' + row.id}>{row.title}</Link></td>
-      <td>{display(row.category)}</td><td><Badge value={row.priority} /></td><td><Badge value={row.status} /></td>
-      <td className="muted">{new Date(row.created_at).toLocaleDateString()}</td></tr>)}</tbody></table></div>
+function TicketTable({ rows, recent = false, review = false }) {
+  if (!rows.length) return <Empty>{review ? 'No tickets are waiting for human review.' : 'No tickets match this view.'}</Empty>
+  return <div className="table-scroll"><table className="ticket-table">
+    <thead><tr><th>Ticket ID</th><th>Issue</th><th>{review ? 'Predicted category' : 'Category'}</th><th>Priority</th>
+      {review && <><th>Highest match</th><th>Review reason</th><th>Tentative recommendation</th></>}
+      <th>Status</th>{!recent && !review && <th>Created</th>}<th>Action</th></tr></thead>
+    <tbody>{rows.map(row => {
+      const details = row.review_summary
+      return <tr key={row.id}>
+        <td data-label="Ticket ID"><code title={row.id}>{row.id.slice(0, 8)}</code></td>
+        <td data-label="Issue" className="issue-cell">{row.issue_excerpt || row.title}</td>
+        <td data-label={review ? 'Predicted category' : 'Category'}>{display(review ? details?.category : row.category)}</td>
+        <td data-label="Priority"><Badge value={row.priority} /></td>
+        {review && <><td data-label="Highest match">{details?.highest_similarity?.toFixed(4) ?? 'Not available'}</td>
+          <td data-label="Review reason">{reviewMessage(details?.reason_codes)}</td>
+          <td data-label="Tentative recommendation" className="issue-cell">{details?.tentative || 'Not available'}</td></>}
+        <td data-label="Status"><Badge value={row.status} /></td>
+        {!recent && !review && <td data-label="Created">{new Date(row.created_at).toLocaleDateString()}</td>}
+        <td data-label="Action"><Link className="secondary table-action" to={'/tickets/' + row.id}
+          state={review ? { fromReview: true } : undefined} ariaLabel={'View ticket ' + row.id}>View</Link></td>
+      </tr>
+    })}</tbody></table></div>
 }
 
 function Overview({ client, analyst }) {
   const summary = useRemote(() => client('/analytics/overview'), [client])
   const mttr = useRemote(() => analyst ? client('/analytics/mttr') : Promise.resolve(null), [client, analyst])
-  return <><Header label="WORKSPACE" title="Service desk overview" description="Track demand, historical matches and cases waiting for an analyst.">
-    <Link className="primary" to="/tickets/new"><Plus size={17} /> New ticket</Link></Header>
+  return <><Header title="Dashboard">
+    <Link className="primary" to="/tickets/new"><Plus size={17} /> Create ticket</Link></Header>
     <State remote={summary}>{data => <>
       <div className="metrics">{[
-        ['Total tickets', data.total, Ticket], ['Open tickets', data.open, ClipboardList],
-        ['Pending review', data.needs_review, ShieldCheck], ['Resolved', data.resolved, CircleCheck],
-        ['Critical open', data.critical, CircleAlert],
-      ].map(([label, value, Icon]) => <div className="metric" key={label}><div><span>{label}</span><Icon size={18} /></div><strong>{value}</strong></div>)}</div>
-      <div className="grid-two"><Chart title="Category distribution" rows={data.categories} color="#55cfaa" />
-        <Chart title="Priority distribution" rows={data.priorities} color="#7d99e9" /></div>
-      <div className="grid-two"><section className="panel"><h2>Historical matches</h2>
-        <div className="stat-line"><span>Strong-match coverage</span><strong>{pct(data.match_coverage)}</strong></div>
-        <div className="stat-line"><span>Historically grounded</span><strong>{data.sources.historical_grounded}</strong></div>
-        <div className="stat-line"><span>Tentative guidance</span><strong>{data.sources.tentative_ai}</strong></div></section>
-        {analyst && <State remote={mttr}>{value => <MTTR data={value} />}</State>}</div>
-      <section className="panel"><div className="panel-heading"><h2>Recent tickets</h2>
-        <Link to="/tickets" className="quiet">All tickets <ArrowRight size={15} /></Link></div><TicketTable rows={data.recent} /></section>
+        ['Total Tickets', data.total, Ticket], ['Open Tickets', data.open, ClipboardList],
+        ['Resolved Tickets', data.resolved, CircleCheck], ['Pending Human Review', data.needs_review, ShieldCheck],
+      ].map(([label, value, Icon]) => <div className="metric" key={label}><div><span>{label}</span><Icon size={18} /></div>
+        <strong>{value}</strong></div>)}</div>
+      <div className="dashboard-charts">
+        <Chart title="Category Distribution" rows={data.categories} color="#55cfaa" />
+        <Chart title="Priority Distribution" rows={data.priorities} color="#7d99e9" />
+        {analyst ? <State remote={mttr}>{value => <MTTR data={value} />}</State>
+          : <section className="panel"><h2>Manual vs AI-Assisted MTTR</h2><Empty>Not Available</Empty></section>}
+      </div>
+      <section className="panel history-summary"><h2>Historical matches</h2>
+        <div><span>Historically grounded <strong>{data.sources.historical_grounded}</strong></span>
+          <span>Tentative AI <strong>{data.sources.tentative_ai}</strong></span>
+          {data.match_coverage != null && <span>Match coverage <strong>{pct(data.match_coverage)}</strong></span>}</div>
+      </section>
+      <section className="panel"><div className="panel-heading"><h2>Recent Tickets</h2>
+        <Link className="quiet" to="/tickets">All tickets <ArrowRight size={15} /></Link></div>
+        <TicketTable rows={data.recent} recent /></section>
     </>}</State></>
 }
 
 function MTTR({ data }) {
-  return <section className="panel"><h2>Mean time to resolution</h2>
-    <div className="stat-line"><span>Manual · {data.manual.count} resolved</span><strong>{minutes(data.manual.mttr_minutes)}</strong></div>
-    <div className="stat-line"><span>AI-assisted · {data.ai_assisted.count} resolved</span><strong>{minutes(data.ai_assisted.mttr_minutes)}</strong></div>
-    <div className="stat-line"><span>Comparable improvement</span><strong>{data.improvement_percent == null ? 'Not available' : data.improvement_percent.toFixed(1) + '%'}</strong></div></section>
+  const rows = [['Manual', data.manual], ['AI-assisted', data.ai_assisted]]
+  const measured = rows.filter(([, result]) => result.mttr_minutes != null)
+  const comparable = data.improvement_percent != null
+  return <section className="panel chart"><h2>Manual vs AI-Assisted MTTR</h2>
+    {measured.length > 0 && <ResponsiveContainer width="100%" height={106}>
+      <BarChart data={measured.map(([name, result]) => ({ name, minutes: result.mttr_minutes }))}
+        layout="vertical" margin={{ right: 10 }}>
+        <XAxis type="number" tick={{ fontSize: 11, fill: '#a1b3ba' }} unit=" min" />
+        <YAxis type="category" dataKey="name" width={77} tick={{ fontSize: 11, fill: '#a1b3ba' }} />
+        <Bar dataKey="minutes" fill="#55cfaa" barSize={13} isAnimationActive={false} />
+      </BarChart></ResponsiveContainer>}
+    {rows.map(([name, result]) => <div key={name} className="stat-line"><span>{name} ? {result.count} resolved</span>
+      <strong>{result.mttr_minutes == null ? 'Not Available' : minutes(result.mttr_minutes)}</strong></div>)}
+    <div className="stat-line"><span>Comparable improvement</span>
+      <strong>{comparable ? data.improvement_percent.toFixed(1) + '%' : 'Not Available'}</strong></div></section>
 }
 
 function Select({ label, name, values, value, onChange, empty = 'Any', defaultValue }) {
@@ -160,51 +171,35 @@ function Select({ label, name, values, value, onChange, empty = 'Any', defaultVa
 }
 
 function Browse({ client, mode }) {
-  const historyMode = mode === 'knowledge'
-  const reviewMode = mode === 'review'
+  const review = mode === 'review'
   const taxonomy = useRemote(() => client('/taxonomy'), [client])
   const [filters, setFilters] = useState({})
   const [cursor, setCursor] = useState('')
-  const [category, setCategory] = useState('')
-  const [filterOpen, showFilters] = useState(false)
-  const result = useRemote(() => client((historyMode ? '/historical-tickets' : '/tickets') +
-    query({ ...filters, cursor, review_required: reviewMode ? true : undefined })), [client, filters, cursor, mode])
+  const result = useRemote(() => client('/tickets' +
+    query({ ...filters, cursor, review_required: review ? true : undefined })), [client, filters, cursor, review])
   function filter(event) {
     event.preventDefault()
-    const values = Object.fromEntries(new FormData(event.currentTarget))
-    for (const field of ['date_from', 'date_to']) if (values[field]) values[field] = new Date(values[field]).toISOString()
-    setFilters(values)
+    setFilters(Object.fromEntries(new FormData(event.currentTarget)))
     setCursor('')
   }
-  const name = historyMode ? 'Knowledge base' : reviewMode ? 'Human review queue' : 'Tickets'
-  return <><Header label={historyMode ? 'REFERENCE' : 'OPERATIONS'} title={name} description={
-    historyMode ? 'Search redacted, resolved historical incidents.' : reviewMode
-      ? 'Inspect and decide cases waiting for mandatory analyst review.' : 'Find and manage incidents in your access scope.'}>
-    {!historyMode && <Link className="primary" to="/tickets/new"><Plus size={17} /> New ticket</Link>}</Header>
-    <section className="panel"><form onSubmit={filter}>
-      <div className="search-row"><label className="search"><Search size={18} /><input name="q" aria-label="Search tickets" placeholder={historyMode ? 'Search historical cases…' : 'Search tickets…'} /></label>
-        <button className="secondary" type="button" aria-expanded={filterOpen} onClick={() => showFilters(!filterOpen)}><ListFilter size={16} /> Filters</button>
-        <button className="primary">Search</button></div>
-      <div className="filters" hidden={!filterOpen}>
-        <Select label="Category" name="category" values={Object.keys(taxonomy.data || {})} value={category} onChange={e => setCategory(e.target.value)} />
-        <Select label="Subcategory" name="subcategory" key={category} values={category ? taxonomy.data?.[category] || []
-          : [...new Set(Object.values(taxonomy.data || {}).flat())].sort()} />
-        <Select label="Priority" name="priority" values={['P1', 'P2', 'P3', 'P4']} />
-        <Select label="Status" name="status" values={historyMode ? ['resolved'] : ['open', 'in_progress', 'awaiting_clarification', 'escalated', 'resolved']} />
-        <label>Application<input name="application" /></label><label>Environment<input name="environment" /></label>
-        {!historyMode && <label>Assignment group<input name="assignment_group" /></label>}
-        <label>From<input type="date" name="date_from" /></label><label>Before<input type="date" name="date_to" /></label>
-      </div>
-    </form><State remote={result}>{data => <>
-      {historyMode ? <div className="history-list">{data.items.length ? data.items.map(row => <Link key={row.ticket_id}
-        to={'/knowledge/' + encodeURIComponent(row.ticket_id)} className="history-item"><div><strong>{row.title}</strong>
-        <div className="muted">{row.category || 'Unclassified'} · {row.application || 'Application unavailable'}</div></div><ArrowRight size={18} /></Link>)
-        : <Empty>No historical records match this view.</Empty>}</div> : <TicketTable rows={data.items} />}
-      {(data.next_cursor || cursor) && <div className="pagination">
-        {cursor && <button className="secondary" onClick={() => setCursor('')}>First page</button>}
-        {data.next_cursor && <button className="secondary" onClick={() => setCursor(data.next_cursor)}>Next page <ArrowRight size={15} /></button>}
-      </div>}
-    </>}</State></section></>
+  return <><Header title={review ? 'Human Review' : 'Tickets'}
+    description={review ? 'Tickets waiting for an analyst decision.' : undefined}>
+    {!review && <Link className="primary" to="/tickets/new"><Plus size={17} /> Create ticket</Link>}</Header>
+    <section className="panel">{!review && <form className="ticket-filters" onSubmit={filter}>
+      <label>Search<input name="q" placeholder="Search ticket descriptions" /></label>
+      <Select label="Category" name="category" values={Object.keys(taxonomy.data || {})} />
+      <Select label="Priority" name="priority" values={['P1', 'P2', 'P3', 'P4']} />
+      <Select label="Status" name="status" values={['open', 'in_progress', 'awaiting_clarification', 'escalated', 'resolved']} />
+      <button className="primary"><Search size={15} /> Search</button>
+    </form>}
+      <State remote={result}>{data => <>
+        <TicketTable rows={data.items} review={review} />
+        {(data.next_cursor || cursor) && <div className="pagination">
+          {cursor && <button className="secondary" onClick={() => setCursor('')}>First page</button>}
+          {data.next_cursor && <button className="secondary" onClick={() => setCursor(data.next_cursor)}>Next page <ArrowRight size={15} /></button>}
+        </div>}
+      </>}</State>
+    </section></>
 }
 
 function NewTicket({ client, navigate }) {
@@ -213,119 +208,233 @@ function NewTicket({ client, navigate }) {
   const replay = useRef(null)
   async function submit(event) {
     event.preventDefault()
-    const analyze = event.nativeEvent.submitter?.value !== 'manual'
-    const values = Object.fromEntries(new FormData(event.currentTarget))
-    const body = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim()))
-    if (body.affected_users) body.affected_users = Number(body.affected_users)
+    const form = event.currentTarget
+    const description = new FormData(form).get('description').trim()
+    if (!description) {
+      setError('Enter a description of the issue.')
+      return
+    }
+    const body = { description }
     const snapshot = JSON.stringify(body)
     if (replay.current?.snapshot !== snapshot) replay.current = { snapshot, key: crypto.randomUUID() }
     setBusy(true); setError('')
     try {
       const ticket = await client('/tickets', { method: 'POST', key: replay.current.key, body })
-      navigate('/tickets/' + ticket.id, analyze ? { startAnalysis: true } : {})
-    } catch (failure) { setError(failure.message) } finally { setBusy(false) }
+      replay.current = null
+      form.reset()
+      navigate('/tickets/' + ticket.id, { startAnalysis: true })
+    } catch (failure) { setError(friendlyError(failure, 'Unable to save the ticket. Please retry.')) } finally { setBusy(false) }
   }
-  return <><Header label="INTAKE" title="Create ticket" description="Describe the issue as it appeared at submission." />
+  return <><Header title="Create Ticket" />
     <form className="panel ticket-form" onSubmit={submit}>
-      <label>Ticket title <span className="muted">Optional</span><input name="title" maxLength={200} placeholder="e.g., Shared printer shows offline" /></label>
-      <label>Description<textarea name="description" rows={5} maxLength={4000} required placeholder="What happened? Include visible symptoms and when the issue began." /></label>
-      <div className="grid-two compact"><label>Application<input name="application" maxLength={120} /></label>
-        <label>Environment<input name="environment" maxLength={120} /></label>
-        <Select label="Impact" name="impact" values={levels} empty="Unknown" /><Select label="Urgency" name="urgency" values={levels} empty="Unknown" />
-        <label>Affected users<input name="affected_users" type="number" min="0" max="10000000" /></label></div>
-      <label>Diagnostic notes <span className="muted">Optional</span><textarea name="diagnostic_logs" rows={3} maxLength={8000}
-        placeholder="Remove credentials and personal details before saving." /></label>
+      <label>Problem description<textarea name="description" rows={5} maxLength={4000} required
+        placeholder="What happened, who is affected, and how urgent is it?" /></label>
       {error && <p className="notice danger" role="alert">{error}</p>}
-      <div className="actions"><button className="primary" disabled={busy} value="analyze"><Sparkles size={16} />{busy ? 'Saving…' : 'Submit and analyze'}</button>
-        <button className="secondary" disabled={busy} value="manual">Save for manual handling</button></div></form></>
+      <button className="primary" disabled={busy}><Sparkles size={16} />{busy ? 'Saving?' : 'Submit and analyze'}</button>
+    </form></>
+}
+
+const REVIEW_REASONS = {
+  provider_quota: 'AI service is temporarily unavailable.',
+  classification_unavailable: 'AI classification is temporarily unavailable.',
+  classification_uncertain: 'The AI was unsure about the classification.',
+  conflicting_evidence: 'Historical cases point to different causes.',
+  insufficient_historical_evidence: 'Historical cases do not sufficiently support a recommendation.',
+  weak_historical_evidence: 'No strong historical match was found.',
+  knowledge_base_incomplete: 'Historical evidence is temporarily unavailable.',
+  knowledge_base_unavailable: 'Historical evidence is temporarily unavailable.',
+  priority_provisional: 'The proposed priority needs confirmation.',
+  missing_impact_or_urgency: 'The impact or urgency needs clarification.',
+  unsafe_recommendation: 'An analyst needs to determine the next safe step.',
+}
+function reviewMessage(codes = []) {
+  return codes.map(code => REVIEW_REASONS[code]).find(Boolean) || 'Analyst verification required.'
 }
 
 function Evidence({ evidence }) {
-  if (!evidence.length) return <Empty>No historical candidates to display.</Empty>
-  return <div className="evidence-list">{evidence.map(item => <details key={item.historical_ticket_id}>
-    <summary><span><span className="muted">#{item.rank} · {item.historical_ticket_id}</span><strong>{item.title}</strong></span>
-      <span className="score">{item.score.toFixed(4)} <Badge value={item.cited ? 'Cited' : item.qualifies ? 'Qualifies' : 'Weak'} color={item.qualifies ? 'good' : 'neutral'} /></span></summary>
-    <div className="detail-content"><p>{item.description}</p>
-      {item.root_cause && <p><strong>Historical root cause</strong><br />{item.root_cause}</p>}
-      {item.excerpt && <blockquote>{item.excerpt}</blockquote>}{item.supporting_reason && <p>{item.supporting_reason}</p>}
-      {!!item.resolution_steps?.length && <ul>{item.resolution_steps.map((step, i) => <li key={i}>{step}</li>)}</ul>}
-      <Link className="quiet" to={'/knowledge/' + encodeURIComponent(item.historical_ticket_id)}>Read historical case <ArrowRight size={15} /></Link></div>
-  </details>)}</div>
+  const [expanded, setExpanded] = useState(null)
+  if (!evidence.length) return <Empty>No similar historical tickets are available.</Empty>
+  return <div className="table-scroll"><table className="ticket-table">
+    <thead><tr><th>Historical ID</th><th>Issue</th><th>Category</th><th>Cosine similarity</th><th>Action</th></tr></thead>
+    <tbody>{evidence.map(item => <React.Fragment key={item.historical_ticket_id}>
+      <tr className={item.qualifies ? 'strong-match' : undefined}>
+        <td data-label="Historical ID"><code>{item.historical_ticket_id}</code></td>
+        <td data-label="Issue" className="issue-cell">{item.description || item.title}</td>
+        <td data-label="Category">{display(item.category)}</td>
+        <td data-label="Cosine similarity">{item.score.toFixed(4)} {item.qualifies && <Badge value="Strong match" color="good" />}</td>
+        <td data-label="Action"><button className="secondary table-action" aria-expanded={expanded === item.historical_ticket_id}
+          onClick={() => setExpanded(expanded === item.historical_ticket_id ? null : item.historical_ticket_id)}>
+          {expanded === item.historical_ticket_id ? 'Hide Evidence' : 'View Evidence'}</button></td>
+      </tr>
+      {expanded === item.historical_ticket_id && <tr className="evidence-expanded"><td colSpan={5}>
+        {item.root_cause && <p><strong>Root cause</strong><br />{item.root_cause}</p>}
+        {!!item.resolution_steps?.length && <><strong>Historical resolution</strong>
+          <ol>{item.resolution_steps.map((step, index) => <li key={index}>{step}</li>)}</ol></>}
+        {item.excerpt && <blockquote>{item.excerpt}</blockquote>}
+        {item.supporting_reason && <p>{item.supporting_reason}</p>}
+        <Link className="quiet" to={'/knowledge/' + encodeURIComponent(item.historical_ticket_id)}
+          state={{ backTo: location.pathname }}>Open historical record <ArrowRight size={15} /></Link>
+      </td></tr>}
+    </React.Fragment>)}</tbody></table></div>
 }
 
-function AnalysisPanel({ data }) {
-  if (!data || data.state === 'running') return <Empty>{data ? 'Analysis running…' : 'No completed analysis for this ticket.'}</Empty>
-  return <><div className="grid-two">
-    <section className="panel"><h2>AI classification</h2>{data.classification ? <>
-      <div className="stat-line"><span>Predicted category</span><strong>{display(data.classification.category)}</strong></div>
-      <div className="stat-line"><span>Predicted subcategory</span><strong>{display(data.classification.subcategory)}</strong></div>
-      <div className="stat-line"><span>Confidence estimate</span><strong>{pct(data.classification.confidence)}</strong></div>
-      <div className="stat-line"><span>Effective priority</span><Badge value={data.effective_priority} /></div>
-      <p>{data.classification.reason}</p>{data.classification.missing_information.length > 0 && <ul>
-        {data.classification.missing_information.map((message, i) => <li key={i}>{message}</li>)}</ul>}
-      </> : <p className="muted">Classification unavailable. An analyst can classify manually.</p>}</section>
-    <section className="panel"><div className="panel-heading"><h2>Recommendation</h2><Badge value={data.state === 'failed' ? 'failed' : data.source_type} /></div>
-      {data.review_required && <p className="notice"><ShieldCheck size={17} />{display(data.review_status)}</p>}
-      {data.reason_codes.length > 0 && <p className="muted">{data.reason_codes.map(code => code.replaceAll('_', ' ')).join(' · ')}</p>}
-      {data.recommendation?.paths?.map((path, index) => <div className="recommendation" key={index}><strong>{path.title}</strong>
-        <ol>{path.steps.map((step, i) => <li key={i}>{step}</li>)}</ol>
-        {path.prerequisites && <p><strong>Prerequisites:</strong> {path.prerequisites}</p>}
-        {path.risks && <p><strong>Risks:</strong> {path.risks}</p>}
-        {path.historical_ticket_id && <p className="muted">Source: {path.historical_ticket_id}</p>}</div>)}
+function AnalysisPanel({ data, running }) {
+  if (running || data?.state === 'running') return <div className="notice" role="status">
+    <Sparkles size={17} /> Ticket saved. Analyzing the description and checking historical evidence?</div>
+  if (!data) return <section className="panel"><h2>AI analysis</h2><p className="muted">Analysis is available after you run it.</p></section>
+  const unavailable = data.state === 'failed' || data.reason_codes.includes('provider_quota')
+  const evidenceUnavailable = !['ok', 'no_matches'].includes(data.retrieval_status)
+  const classification = data.classification
+  const source = data.source_type === 'historical_grounded' ? 'Historical Evidence-Based Recommendation'
+    : data.source_type === 'tentative_ai' ? 'Tentative AI Recommendation'
+      : unavailable ? 'AI Analysis Unavailable' : 'Evidence only'
+  return <><section className="panel"><h2>AI Classification</h2>{classification ? <>
+    <dl className="ticket-facts">{[
+      ['Category', classification.category], ['Subcategory', classification.subcategory],
+      ['Confidence', classification.confidence == null ? null : pct(classification.confidence)],
+    ].filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      {data.effective_priority && <div><dt>{data.reason_codes.includes('priority_provisional') ? 'Provisional priority' : 'Priority'}</dt>
+        <dd><Badge value={data.effective_priority} /></dd></div>}</dl>
+    {!classification.category && <p className="muted">Classification unavailable.</p>}
+    {classification.reason && <p className="muted">{classification.reason}</p>}
+  </> : <p className="muted">Classification unavailable. An analyst can classify this ticket.</p>}</section>
+    <section className="panel resolution-panel"><div className="panel-heading"><h2>Recommended Resolution</h2>
+      <Badge value={source} color={data.source_type === 'historical_grounded' ? 'good' : data.source_type === 'tentative_ai' ? 'warn' : 'neutral'} /></div>
+      {data.review_status === 'pending' && <p className="notice"><ShieldCheck size={17} /> Human Review Required</p>}
+      {unavailable && <p className="muted">The AI service is temporarily unavailable. Your ticket has been saved.
+        {data.review_status === 'pending' && ' It requires human review.'}</p>}
+      {data.review_status === 'pending' && !unavailable && <p className="muted">{reviewMessage(data.reason_codes)}</p>}
+      {data.recommendation?.paths?.map((path, index) => <div className="recommendation" key={index}>
+        <h3>{path.title}</h3><ol className="resolution-steps">{path.steps.map((step, i) => <li key={i}>{step}</li>)}</ol>
+        {path.prerequisites && <p><strong>Prerequisites</strong> {path.prerequisites}</p>}
+        {path.risks && <p><strong>Risks</strong> {path.risks}</p>}
+        {path.historical_ticket_id && <details><summary>Supporting evidence ? {path.historical_ticket_id}</summary>
+          {path.excerpt && <blockquote>{path.excerpt}</blockquote>}{path.reason && <p>{path.reason}</p>}</details>}
+      </div>)}
       {data.recommendation?.clarification?.map((message, index) => <p key={index}>{message}</p>)}
-      {!data.recommendation && <p className="muted">An analyst can inspect available evidence and decide the next action.</p>}</section>
-  </div><section className="panel"><div className="panel-heading"><h2>Historical candidates</h2>
-    <span className="muted">Top-5 · threshold {data.threshold.toFixed(2)}</span></div><Evidence evidence={data.evidence} /></section></>
+      {!data.recommendation && !unavailable && <p className="muted">There is no recommendation for this ticket yet.</p>}
+    </section>
+    <section className="panel"><h2>Similar Historical Tickets</h2>
+      {evidenceUnavailable && !data.evidence.length ? <p className="muted">Historical evidence is temporarily unavailable.</p>
+        : <Evidence evidence={data.evidence} />}</section>
+  </>
 }
 
 function AnalystControls({ client, ticket, analysis, onSaved }) {
-  const taxonomy = useRemote(() => client('/taxonomy'), [client])
-  const [category, setCategory] = useState(ticket.category || '')
+  const [action, setAction] = useState(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  async function action(event, route, method, transform) {
-    event.preventDefault()
-    const values = Object.fromEntries(new FormData(event.currentTarget))
-    const body = { ...Object.fromEntries(Object.entries(values).filter(([, value]) => value)), expected_version: ticket.version }
-    transform?.(body)
-    setBusy(true); setNotice('')
-    try { await client(route, { method, body, key: crypto.randomUUID() }); onSaved() }
-    catch (failure) { setNotice(failure.message) } finally { setBusy(false) }
-  }
+  const [category, setCategory] = useState(ticket.category || '')
+  const [handling, setHandling] = useState('')
+  const dialog = useRef(null)
+  const replay = useRef(null)
+  const taxonomy = useRemote(() => action === 'classification' ? client('/taxonomy') : Promise.resolve(null), [client, action])
   const endpoint = '/tickets/' + ticket.id
   const completed = analysis?.state === 'completed'
-  return <section className="panel"><h2>Analyst actions</h2>{notice && <p className="notice danger" role="alert">{notice}</p>}
-    <div className="grid-two"><form onSubmit={event => action(event, endpoint + '/feedback', 'POST', body => {
-      if (completed) body.analysis_id = analysis.id
-    })}>
-      <h3>Feedback and corrections</h3>
-      {completed && <Select label="Rating" name="rating" values={['useful', 'incorrect', 'unresolved']} empty="Skip rating" />}
-      <Select label="Correct category" name="corrected_category" values={Object.keys(taxonomy.data || {})} value={category}
-        onChange={event => setCategory(event.target.value)} empty="Keep current" />
-      <Select label="Correct subcategory" name="corrected_subcategory" key={category} values={taxonomy.data?.[category] || []}
-        empty="Keep current" defaultValue={category === ticket.category ? ticket.subcategory || '' : ''} />
-      <div className="grid-two compact"><Select label="Correct impact" name="corrected_impact" values={levels} empty="Keep current" />
-        <Select label="Correct urgency" name="corrected_urgency" values={levels} empty="Keep current" /></div>
-      <label>Comment<textarea name="comment" rows={2} maxLength={1000} /></label>
-      {analysis?.review_status === 'pending' && <label className="checkbox"><input type="checkbox" name="review_outcome" value="reviewed" />
-        Mark reviewed (include rationale)</label>}
-      <button className="secondary" disabled={busy}>Save feedback</button>
-    </form><div>
-      <form onSubmit={event => action(event, endpoint + '/status', 'PATCH')}>
-        <h3>Update status</h3>
-        <Select label="New status" name="status" values={['in_progress', 'awaiting_clarification', 'escalated'].filter(status => status !== ticket.status)} empty={null} />
-        <label>Reason<input name="reason" required maxLength={4000} /></label><button className="secondary" disabled={busy}>Save status</button>
-      </form>
-      <form onSubmit={event => action(event, endpoint + '/resolve', 'POST', body => {
-        if (body.handling_method === 'ai_assisted') body.used_analysis_id = analysis.id
-      })}><h3>Confirm actual resolution</h3>
-        <label>What restored service?<textarea name="resolution_summary" rows={2} required maxLength={4000} /></label>
-        <Select label="Handling method" name="handling_method" values={analysis?.review_status === 'reviewed' && analysis.recommendation
-          ? ['manual', 'ai_assisted'] : ['manual']} empty={null} />
-        <label>Controlled comparison group <span className="muted">Optional</span><input name="comparison_group_id" maxLength={120} /></label>
-        <button className="primary" disabled={busy || analysis?.review_status === 'pending'}><CircleCheck size={16} /> Confirm resolution</button>
-      </form>
-    </div></div></section>
+  const pending = completed && analysis.review_status === 'pending'
+  const canUseRecommendation = completed && analysis.review_status === 'reviewed' && Boolean(analysis.recommendation)
+
+  function open(next) {
+    setNotice('')
+    setHandling('')
+    setCategory(ticket.category || '')
+    setAction(next)
+    if (next === 'resolve') dialog.current.showModal()
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    const body = { ...Object.fromEntries([...new FormData(event.currentTarget)].filter(([, value]) => value)),
+      expected_version: ticket.version }
+    let route = '/feedback'
+    let method = 'POST'
+    if (action === 'resolve') {
+      route = '/resolve'
+      if (body.handling_method === 'ai_assisted') body.used_analysis_id = analysis.id
+    } else if (action === 'escalate') {
+      route = '/status'
+      method = 'PATCH'
+    } else if (action === 'status') {
+      route = '/status'
+      method = 'PATCH'
+    } else if (completed) {
+      body.analysis_id = analysis.id
+      if (action === 'accept') {
+        body.rating = 'useful'
+        if (pending) body.review_outcome = 'reviewed'
+      }
+    }
+    const signature = JSON.stringify([route, body])
+    if (replay.current?.signature !== signature) replay.current = { signature, key: crypto.randomUUID() }
+    setBusy(true)
+    setNotice('')
+    try {
+      await client(endpoint + route, { method, body, key: replay.current.key })
+      replay.current = null
+      if (action === 'resolve') dialog.current.close()
+      setAction(null)
+      onSaved()
+    } catch (failure) { setNotice(friendlyError(failure, 'Unable to save this action. Please retry.')) }
+    finally { setBusy(false) }
+  }
+  const feedback = action === 'feedback'
+  return <section className="panel"><h2>Analyst Actions</h2><div className="actions">
+    <button className="secondary" disabled={!completed || !analysis.recommendation || busy} onClick={() => open('accept')}>Accept Recommendation</button>
+    <button className="secondary" disabled={busy} onClick={() => open('classification')}>Edit Classification</button>
+    <button className="secondary" disabled={busy} onClick={() => open('feedback')}>Provide Feedback</button>
+    <button className="secondary" disabled={ticket.status === 'escalated' || busy} onClick={() => open('escalate')}>Escalate Ticket</button>
+    <button className="primary" disabled={pending || busy} onClick={() => open('resolve')}>Confirm Resolution</button>
+  </div>
+    {pending && <p className="muted action-note">Record the review and its rationale before confirming resolution.</p>}
+    {action !== 'resolve' && notice && <p className="notice danger" role="alert">{notice}</p>}
+    {['accept', 'classification', 'feedback', 'escalate', 'status'].includes(action) &&
+      <form className="action-form" key={action} onSubmit={submit}>
+        {action === 'accept' && <><h3>Accept recommendation</h3>
+          <p className="muted">This records your decision and leaves the ticket open.</p>
+          <label>Acceptance rationale<textarea name="comment" rows={2} required={pending} maxLength={1000} /></label></>}
+        {feedback && <><h3>Provide feedback</h3>
+          {completed && <Select label="Rating" name="rating" values={['useful', 'incorrect', 'unresolved']} empty="Select rating" />}
+          <label>Comment<textarea name="comment" rows={2} maxLength={1000} /></label>
+          {pending && <label className="checkbox"><input type="checkbox" name="review_outcome" value="reviewed"
+            onChange={event => { event.currentTarget.form.elements.comment.required = event.currentTarget.checked }} />
+            Mark reviewed (include rationale)</label>}</>}
+        {action === 'classification' && <><h3>Edit classification</h3><State remote={taxonomy}>{values => values && <>
+          <Select label="Correct category" name="corrected_category" values={Object.keys(values)} value={category}
+            onChange={event => setCategory(event.target.value)} empty="Keep current" />
+          <Select label="Correct subcategory" name="corrected_subcategory" key={category} values={values[category] || []}
+            empty="Keep current" defaultValue={category === ticket.category ? ticket.subcategory || '' : ''} />
+          <div className="grid-two compact"><Select label="Correct impact" name="corrected_impact" values={levels} empty="Keep current" />
+            <Select label="Correct urgency" name="corrected_urgency" values={levels} empty="Keep current" /></div>
+        </>}</State></>}
+        {action === 'escalate' && <><h3>Escalate ticket</h3><input type="hidden" name="status" value="escalated" />
+          <label>Reason<textarea name="reason" rows={2} required maxLength={4000} /></label></>}
+        {action === 'status' && <><h3>Update status</h3><Select label="New status" name="status" empty={null}
+          values={['in_progress', 'awaiting_clarification', 'escalated'].filter(value => value !== ticket.status)} />
+          <label>Reason<textarea name="reason" rows={2} required maxLength={4000} /></label></>}
+        <div className="actions"><button className="primary" disabled={busy || (action === 'classification' && !taxonomy.data)}>
+          {busy ? 'Saving?' : action === 'accept' ? 'Accept' : 'Save'}</button>
+          <button className="secondary" type="button" disabled={busy} onClick={() => setAction(null)}>Cancel</button></div>
+      </form>}
+    <details className="additional-actions"><summary>Other status actions</summary>
+      <button className="secondary" type="button" onClick={() => open('status')}>Update status</button></details>
+    <dialog className="resolution-dialog" ref={dialog} aria-labelledby="confirm-title"
+      onCancel={event => { if (busy) event.preventDefault() }} onClose={() => setAction(null)}>
+      {action === 'resolve' && <form onSubmit={submit}>
+        <h2 id="confirm-title">Confirm Resolution</h2>
+        <label>What resolved the issue?<textarea name="resolution_summary" rows={3} required maxLength={4000} /></label>
+        <details open><summary>Handling details</summary>
+          <label>Handling method<select name="handling_method" required value={handling} onChange={event => setHandling(event.target.value)}>
+            <option value="">Choose how the issue was resolved</option><option value="manual">Manual</option>
+            {canUseRecommendation && <option value="ai_assisted">AI-assisted</option>}
+          </select></label>
+          <label>Controlled comparison group <span className="muted">Optional</span><input name="comparison_group_id" maxLength={120} /></label>
+        </details>
+        {notice && <p className="notice danger" role="alert">{notice}</p>}
+        <div className="actions"><button className="primary" disabled={busy || !handling}>{busy ? 'Saving?' : 'Confirm'}</button>
+          <button className="secondary" type="button" disabled={busy} onClick={() => dialog.current.close()}>Cancel</button></div>
+      </form>}
+    </dialog>
+  </section>
 }
 
 function TicketDetail({ client, id, analyst }) {
@@ -351,12 +460,12 @@ function TicketDetail({ client, id, analyst }) {
       refresh()
     } catch (failure) {
       if (failure.status === 409) { analysisKey.current = null; setRunning(true); refresh() }
-      setError(failure.message)
+      setError(friendlyError(failure, 'Analysis could not be started. Your ticket is saved. Please retry.'))
     } finally { setBusy(false) }
   }
   useEffect(() => {
     if (history.state?.startAnalysis) {
-      history.replaceState({}, '', location.href)
+      history.replaceState({ ...history.state, startAnalysis: false }, '', location.href)
       analyze()
     }
   }, [id])
@@ -365,27 +474,37 @@ function TicketDetail({ client, id, analyst }) {
     const timer = setTimeout(() => { setRunning(false); analysis.refresh(); ticket.refresh() }, 2000)
     return () => clearTimeout(timer)
   }, [running, analysis.data])
-  return <State remote={ticket}>{data => <>
-    <Link className="quiet back" to="/tickets"><ArrowLeft size={15} /> Tickets</Link>
-    <Header label="INCIDENT DETAIL" title={data.title} description={'Ticket ' + data.id}>
+  return <State remote={ticket} message="Unable to retrieve ticket information. Please retry.">{data => <>
+    <Link className="quiet back" to={history.state?.fromReview ? '/review' : '/tickets'}>
+      <ArrowLeft size={15} /> {history.state?.fromReview ? 'Human Review' : 'Tickets'}</Link>
+    <Header title="Ticket Details">
       {data.status !== 'resolved' && <button disabled={busy || analysis.data?.state === 'running'} className="primary" onClick={analyze}>
         <Sparkles size={17} /> {busy ? 'Analyzing…' : analysis.data ? 'Run analysis again' : 'Run analysis'}</button>}</Header>
     {error && <div className="notice danger" role="alert">{error}</div>}
-    <section className="panel"><div className="panel-heading"><h2>Submitted issue</h2><Badge value={data.status} /></div>
-      <p className="preserve">{data.description}</p><div className="inline-meta"><span>{data.application || 'Application unspecified'}</span>
-        <span>{data.environment || 'Environment unspecified'}</span><span>Created {timestamp(data.created_at)}</span></div>
-      {data.diagnostic_logs && <details><summary>Submitted diagnostic notes</summary><pre>{data.diagnostic_logs}</pre></details>}
+    <section className="panel"><div className="panel-heading"><h2>Ticket Overview</h2><Badge value={data.status} /></div>
+      <div className="inline-meta"><code>{data.id}</code><span>Created {timestamp(data.created_at)}</span></div>
+      <p className="preserve">{data.description}</p>
       {data.status === 'resolved' && <p className="notice"><CircleCheck size={17} />{data.resolution_summary} · {timestamp(data.resolved_at)}</p>}</section>
-    <State remote={analysis}>{result => <AnalysisPanel data={result} />}</State>
+    <State remote={analysis}>{result => <AnalysisPanel data={result} running={busy} />}</State>
     {analyst && data.status !== 'resolved' && !analysis.loading && <AnalystControls key={data.version}
       client={client} ticket={data} analysis={analysis.data} onSaved={refresh} />}
+    <details className="panel"><summary>Advanced Details</summary><dl className="ticket-facts">{[
+        ['Application', data.application], ['Environment', data.environment],
+        ['Assignment group', data.assignment_group], ['Current category', [data.category, data.subcategory].filter(Boolean).join(' / ')],
+        ['Priority', data.priority], ['Impact', data.impact ?? analysis.data?.classification?.impact],
+        ['Urgency', data.urgency ?? analysis.data?.classification?.urgency],
+        ['Affected users', data.affected_users], ['Handling method', data.handling_method?.replaceAll('_', ' ')],
+      ].filter(([, value]) => value != null && value !== '').map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {data.diagnostic_logs && <details><summary>Submitted diagnostic notes</summary><pre>{data.diagnostic_logs}</pre></details>}
+    </details>
   </>}</State>
 }
 
 function Historical({ client, id }) {
   const remote = useRemote(() => client('/historical-tickets/' + encodeURIComponent(id)), [client, id])
-  return <State remote={remote}>{data => <><Link className="quiet back" to="/knowledge"><ArrowLeft size={15} /> Knowledge base</Link>
-    <Header label="HISTORICAL CASE" title={data.title} description={data.ticket_id}><Badge value={data.status} /></Header>
+  return <State remote={remote}>{data => <><Link className="quiet back" to={history.state?.backTo || '/tickets'}><ArrowLeft size={15} /> Back to tickets</Link>
+    <Header title={data.title} description={data.ticket_id}><Badge value={data.status} /></Header>
     <section className="panel"><h2>Issue</h2><p>{data.description}</p><div className="inline-meta">
       <span>{data.category || 'Unclassified'} / {data.subcategory || 'Unassigned'}</span><span>{data.application || 'Application unavailable'}</span>
       <span>{timestamp(data.created_at)}</span></div></section><section className="panel"><h2>Historical resolution</h2>
@@ -419,13 +538,9 @@ function Analytics({ client }) {
 
 function App() {
   const [locationPath, setLocationPath] = useState(location.pathname)
-  const [token, setToken] = useState(sessionStorage.getItem('aura.session') || '')
   const [mobile, setMobile] = useState(false)
-  const client = React.useCallback((path, options) => api(path, { ...options, token }).catch(error => {
-    if (error.status === 401) { sessionStorage.removeItem('aura.session'); setToken('') }
-    throw error
-  }), [token])
-  const session = useRemote(() => token ? client('/session') : Promise.resolve(null), [token, client])
+  const client = api
+  const session = useRemote(() => client('/session'), [client])
   useEffect(() => {
     const change = () => { setLocationPath(location.pathname); setMobile(false) }
     window.addEventListener('popstate', change)
@@ -436,37 +551,34 @@ function App() {
     window.dispatchEvent(new PopStateEvent('popstate'))
     window.scrollTo(0, 0)
   }
-  if (!token) return <SignIn onLogin={async values => {
-    const response = await api('/auth/login', { method: 'POST', body: values })
-    sessionStorage.setItem('aura.session', response.access_token)
-    setToken(response.access_token)
-  }} />
-  return <State remote={session}>{user => {
-    if (!user) return <Empty>Opening workspace…</Empty>
-    const analyst = user.role === 'analyst'
-    const segments = locationPath.split('/').filter(Boolean)
-    let page
-    if (locationPath === '/') page = <Overview client={client} analyst={analyst} />
-    else if (locationPath === '/tickets/new') page = <NewTicket client={client} navigate={navigate} />
-    else if (locationPath === '/tickets') page = <Browse key="tickets" client={client} mode="tickets" />
-    else if (segments[0] === 'tickets' && segments.length === 2) page = <TicketDetail key={segments[1]} client={client} id={segments[1]} analyst={analyst} />
-    else if (analyst && locationPath === '/review') page = <Browse key="review" client={client} mode="review" />
-    else if (analyst && locationPath === '/knowledge') page = <Browse key="knowledge" client={client} mode="knowledge" />
-    else if (analyst && segments[0] === 'knowledge' && segments.length === 2) page = <Historical key={segments[1]} client={client} id={decodeURIComponent(segments[1])} />
-    else if (analyst && locationPath === '/analytics') page = <Analytics client={client} />
-    else page = <Empty>This page is unavailable for your session.</Empty>
-    return <div className="workspace"><aside className={mobile ? 'sidebar shown' : 'sidebar'}><Brand />
-      <nav aria-label="Workspace">{NAV.filter(([, , , restricted]) => !restricted || analyst).map(([target, label, Icon]) =>
-        <Link key={target} to={target} className={target === locationPath ? 'nav-link selected' : 'nav-link'}><Icon size={18} /> {label}</Link>)}</nav>
-      <div className="account"><div className="avatar">{analyst ? 'A' : 'R'}</div><div><strong>{analyst ? 'Analyst' : 'Requester'}</strong>
-        <small>{user.assignment_group || 'Service desk'}</small></div><button className="icon-button" aria-label="Sign out" onClick={() => {
-          sessionStorage.removeItem('aura.session'); setToken('')
-        }}><LogOut size={17} /></button></div>
-    </aside><div className="workspace-body"><div className="topbar"><button className="icon-button mobile-toggle" aria-label="Toggle navigation"
-      onClick={() => setMobile(!mobile)}>{mobile ? <X size={20} /> : <Menu size={20} />}</button>
-      <span>Incident operations</span><span className="topbar-note"><ArrowDownRight size={16} /> Service desk</span></div>
-      <main>{page}</main></div></div>
-  }}</State>
+  const user = session.data
+  if (!user) return <main><Header title="Dashboard" />
+    {session.error?.status === 401 ? <Empty>Open AURA+ on the local development host to use this workspace.</Empty>
+      : <State remote={session}>{() => null}</State>}</main>
+  const analyst = user?.role === 'analyst'
+  const segments = locationPath.split('/').filter(Boolean)
+  let page
+  if (locationPath === '/') page = <Overview client={client} analyst={analyst} />
+  else if (locationPath === '/tickets/new') page = <NewTicket client={client} navigate={navigate} />
+  else if (locationPath === '/tickets') page = <Browse key="tickets" client={client} mode="tickets" />
+  else if (segments[0] === 'tickets' && segments.length === 2) page = <TicketDetail key={segments[1]} client={client} id={segments[1]} analyst={analyst} />
+  else if (analyst && locationPath === '/review') page = <Browse key="review" client={client} mode="review" />
+  else if (analyst && segments[0] === 'knowledge' && segments.length === 2) page = <Historical key={segments[1]} client={client} id={decodeURIComponent(segments[1])} />
+  else if (analyst && locationPath === '/analytics') page = <Analytics client={client} />
+  else page = <Empty>This page is unavailable for your session.</Empty>
+  return <div className="workspace"><aside className={mobile ? 'sidebar shown' : 'sidebar'}><Brand />
+    <nav aria-label="Workspace">{NAV.filter(([, , , restricted]) => !restricted || analyst).map(([target, label, Icon]) => {
+      const current = target === locationPath || (target === '/tickets' && segments[0] === 'tickets'
+        && segments[1] !== 'new' && !history.state?.fromReview)
+        || (target === '/review' && segments[0] === 'tickets' && Boolean(history.state?.fromReview))
+      return <Link key={target} to={target} current={current} className={current ? 'nav-link selected' : 'nav-link'}>
+        <Icon size={18} /> {label}</Link>
+    })}</nav>
+  </aside><div className="workspace-body"><div className="topbar"><button className="icon-button mobile-toggle" aria-label="Toggle navigation"
+    aria-expanded={mobile} onClick={() => setMobile(!mobile)}>{mobile ? <X size={20} /> : <Menu size={20} />}</button>
+    <span>AURA+ Service Desk</span></div>
+    <main>{page}</main></div>
+  </div>
 }
 
 createRoot(document.getElementById('root')).render(<App />)

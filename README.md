@@ -39,11 +39,15 @@ Apply the [migrations](supabase/migrations) using the documented migration proce
 For an approved test account, set `SUPABASE_SECRET_KEY` from the dedicated project's API Keys settings in the ignored local file and run `python -m scripts.create_demo_account <approved-email> --analyst`. Enter the password only at the hidden prompt. Omit `--analyst` for a requester. The script creates a confirmed test account without sending email.
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
 Use `http://127.0.0.1:8000/` for the built UI, `/docs` for development OpenAPI, and `/health` and `/ready` for checks. The pgvector integration tests run when `AURA_TEST_ADMIN_DSN` and `AURA_TEST_RUNTIME_DSN` point to an isolated loopback PostgreSQL fixture. CI configures that fixture automatically.
+
+For a local workspace without sign-in, set `LOCAL_DASHBOARD=true` and `APP_ENV=development`. Use Dashboard for metrics, Create Ticket for intake, Tickets for search, and Human Review for pending decisions. This mode uses a shared local analyst identity and accepts only direct loopback requests. Keep the server bound to loopback, and use an isolated database for demos. Production disables this mode.
+
+Create Ticket asks only for a description. AURA+ saves the ticket and opens its detail view while Gemini assigns the category and proposes a priority from the described impact and urgency. When those inputs can be inferred, the approved matrix determines the saved priority. If the description supports only a provisional priority, the detail view labels it and flags it for review.
 
 ## Dataset and API
 

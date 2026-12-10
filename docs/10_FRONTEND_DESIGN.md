@@ -1,6 +1,16 @@
 # Frontend design
 
-Use React, JavaScript, Vite, Tailwind CSS and Recharts. The shared navigation exposes Overview, Create ticket and My tickets to requesters, with Knowledge base, Human review and Analytics for analysts. Analysts can also search their scoped tickets from Overview. Browser routes are proposed and the API contract is in [REST API design](09_API_DESIGN.md).
+## Current workspace
+
+The sidebar has four destinations: Dashboard, Create Ticket, Tickets, and Human Review. The dashboard shows four live counts, distributions, MTTR, historical coverage, and recent tickets. Creation uses a description-only form and opens the dedicated ticket detail while analysis runs.
+
+The ticket detail shows classification, ordered recommendations, traceable evidence, and analyst actions. Evidence and technical information expand on demand. Accepting a recommendation records feedback and, when required, a review rationale. Resolution requires a separate confirmation and an explicit handling method. The review queue uses the latest completed pending analysis and shows its predicted category, highest match, and first tentative step when available.
+
+Ticket list and dashboard responses include a bounded `issue_excerpt`. The analyst review list also includes an optional `review_summary` with the category, reason codes, highest similarity, and tentative step. Existing list filters, pagination, authorization, and writes are retained.
+
+## Phase 1 proposal
+
+The original layout proposal is retained below for reference. The current workflow is described above. The existing contracts are in [REST API design](09_API_DESIGN.md).
 
 | Page | Main view and actions | Data and states |
 |---|---|---|

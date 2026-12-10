@@ -42,12 +42,6 @@ class Auth:
         return Actor(UUID(str(user.id)), "analyst" if role == "analyst" else "requester",
                      group.strip() if isinstance(group, str) else "")
 
-    def login(self, email, password):
-        session = self.client().auth.sign_in_with_password({"email": email, "password": password}).session
-        self.actor(session.user)
-        return {"access_token": session.access_token, "expires_in": session.expires_in}
-
-
 class AuthenticationUnavailable(Exception):
     pass
 

@@ -42,8 +42,8 @@ class Postgres:
         self.settings = settings
         dsn = settings.database_url.get_secret_value()
         self.pool = ConnectionPool(
-            dsn, min_size=0, max_size=4, timeout=4, open=False,
-            kwargs={"row_factory": dict_row, "prepare_threshold": None, "connect_timeout": 4},
+            dsn, min_size=1, max_size=4, timeout=12, open=False,
+            kwargs={"row_factory": dict_row, "prepare_threshold": None, "connect_timeout": 8},
         ) if dsn else None
 
     def open(self):
@@ -227,7 +227,7 @@ class Postgres:
             classification = result["classification"] or {}
             conn.execute(
                 """UPDATE aura.tickets SET category=coalesce(category,%s),subcategory=coalesce(subcategory,%s),
-                   priority=%s,version=version+1,updated_at=now(),
+                   priority=coalesce(%s,priority),version=version+1,updated_at=now(),
                    recommendation_at=coalesce(recommendation_at,CASE WHEN %s <> 'none' THEN now() END)
                    WHERE id=%s""",
                 (classification.get("category"), classification.get("subcategory"), result["effective_priority"],
@@ -283,6 +283,7 @@ class Postgres:
     def list(self, actor, filters, *, history=False):
         table, identity = ("historical_tickets", "ticket_id") if history else ("tickets", "id")
         projection = HISTORY_SUMMARY if history else "t.*"
+        joins = ""
         criteria, args = list_conditions(filters)
         if history:
             criteria.extend(("t.kb_version=%s", "t.embedding_config=%s",
@@ -290,10 +291,23 @@ class Postgres:
                              "AND i.embedding_config=t.embedding_config AND i.completed_at IS NOT NULL)"))
             args.extend((self.settings.kb_version, self.settings.embedding_config))
         elif filters.review_required is not None:
-            criteria.append("""coalesce((SELECT review_required AND review_status='pending' FROM aura.ticket_analyses a
-                                        WHERE a.ticket_id=t.id AND a.state='completed'
-                                        ORDER BY a.attempt_no DESC LIMIT 1),false)=%s""")
+            joins = """LEFT JOIN LATERAL (
+                SELECT id, classification, recommendation, source_type, reason_codes, review_required, review_status
+                FROM aura.ticket_analyses a WHERE a.ticket_id=t.id AND a.state='completed'
+                ORDER BY a.attempt_no DESC LIMIT 1
+            ) analysis ON true"""
+            criteria.append("coalesce(analysis.review_required AND analysis.review_status='pending',false)=%s")
             args.append(filters.review_required)
+            if actor.analyst and filters.review_required:
+                projection += """, jsonb_build_object(
+                    'category', analysis.classification->>'category',
+                    'reason_codes', analysis.reason_codes,
+                    'tentative', CASE WHEN analysis.recommendation IS NOT NULL AND
+                       analysis.source_type='tentative_ai'
+                       THEN analysis.recommendation->'paths'->0->'steps'->>0 END,
+                    'highest_similarity', (SELECT max(e.cosine_similarity) FROM aura.retrieved_evidence e
+                                          WHERE e.analysis_id=analysis.id)
+                ) AS review_summary"""
         if filters.cursor:
             timestamp, record_id = decode_cursor(filters.cursor, history)
             if timestamp is None:
@@ -305,7 +319,7 @@ class Postgres:
         where = " AND ".join(criteria) if criteria else "true"
         with self.connection(actor) as conn:
             rows = conn.execute(
-                f"""SELECT {projection} FROM aura.{table} t WHERE {where}
+                f"""SELECT {projection} FROM aura.{table} t {joins} WHERE {where}
                     ORDER BY t.created_at DESC NULLS LAST,t.{identity} DESC LIMIT %s""", (*args, filters.limit + 1),
             ).fetchall()
         next_cursor = encode_cursor(rows[filters.limit - 1], identity) if len(rows) > filters.limit else None
@@ -369,7 +383,9 @@ class Postgres:
             fail(422, "unknown_taxonomy", "Choose a valid category and subcategory pair.")
         impact = corrected.get("corrected_impact", ticket["impact"])
         urgency = corrected.get("corrected_urgency", ticket["urgency"])
-        effective = priority(impact, urgency)
+        effective = ticket["priority"]
+        if "corrected_impact" in corrected or "corrected_urgency" in corrected:
+            effective = priority(impact, urgency) or effective
         updated = conn.execute(
             """UPDATE aura.tickets SET category=%s,subcategory=%s,impact=%s,urgency=%s,priority=%s,
                version=version+1,updated_at=now() WHERE id=%s RETURNING version""",

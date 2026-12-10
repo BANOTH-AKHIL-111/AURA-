@@ -21,7 +21,7 @@ def overview(repo, actor, filters):
                     FROM aura.tickets t WHERE {where} GROUP BY 1 ORDER BY 2 DESC,1""", values,
             ).fetchall()
         totals["recent"] = conn.execute(
-            f"""SELECT id,title,status,category,priority,created_at,version FROM aura.tickets t WHERE {where}
+            f"""SELECT id,title,left(description,160) AS issue_excerpt,status,category,priority,created_at,version FROM aura.tickets t WHERE {where}
                 ORDER BY created_at DESC,id DESC LIMIT 8""", values,
         ).fetchall()
         attempts = conn.execute(

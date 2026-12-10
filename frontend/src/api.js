@@ -1,7 +1,8 @@
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -13,7 +14,8 @@ export async function api(path, options = {}) {
   if (key) headers['Idempotency-Key'] = key
   const response = await fetch('/api' + path, { method, headers, body: JSON.stringify(body) })
   const payload = await response.json().catch(() => ({}))
-  if (!response.ok) throw new ApiError(response.status, payload.error?.message || 'The request could not be completed.')
+  if (!response.ok) throw new ApiError(response.status,
+    payload.error?.message || 'The request could not be completed.', payload.error?.code)
   return payload
 }
 

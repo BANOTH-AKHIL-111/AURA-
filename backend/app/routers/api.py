@@ -10,18 +10,20 @@ from psycopg_pool import PoolTimeout
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from backend.app.core.auth import AccessDenied, AuthenticationUnavailable
+from backend.app.core.auth import AccessDenied, Actor, AuthenticationUnavailable
 from backend.app.core.rules import TAXONOMY, event, valid_pair
 from backend.app.core.transport import TRANSPORT_ERRORS
 from backend.app.repositories.postgres import DomainError, fail
 from backend.app.schemas.contracts import (
-    AnalysisView, ChangeStatus, Feedback, Filters, Intake, Resolution, SignIn, TicketView,
+    AnalysisView, ChangeStatus, Feedback, Filters, Intake, Resolution, TicketView,
 )
 from backend.app.services import analytics
 from backend.app.services.analysis import run_analysis
 
 router = APIRouter(prefix="/api")
 bearer = HTTPBearer(auto_error=False)
+LOCAL_ACTOR = Actor(UUID("2388f396-f328-4990-980d-7c440aa37ea0"), "analyst", "Service Desk")
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
 
 class Limit:
@@ -47,6 +49,18 @@ class Limit:
 
 
 def identity(request: Request, token: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+    settings = request.app.state.settings
+    if token is None and settings.app_env == "development" and settings.local_dashboard:
+        origin = request.headers.get("origin")
+        if (request.client and request.client.host in LOOPBACK_HOSTS
+                and request.url.hostname in LOOPBACK_HOSTS
+                and not any(name in request.headers for name in (
+                    "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"
+                ))
+                and request.headers.get("sec-fetch-site") in {None, "none", "same-origin"}
+                and (origin is None or origin == str(request.base_url).rstrip("/"))):
+            request.app.state.limit.check(("actor", LOCAL_ACTOR.id), 120, 60)
+            return LOCAL_ACTOR
     if token is None or len(token.credentials) > 8192:
         fail(401, "authentication_required", "Sign in to continue.")
     ip = request.client.host if request.client else "unknown"
@@ -115,20 +129,6 @@ def analysis_projection(row, actor):
     return row
 
 
-@router.post("/auth/login")
-def login(request: Request, body: SignIn):
-    ip = request.client.host if request.client else "unknown"
-    request.app.state.limit.check(("login", ip), 8, 60)
-    try:
-        return request.app.state.auth.login(body.email, body.password)
-    except AccessDenied:
-        fail(403, "invitation_required", "This account must be invited to the service desk.")
-    except (AuthenticationUnavailable, *TRANSPORT_ERRORS):
-        fail(503, "authentication_unavailable", "Authentication is currently unavailable.")
-    except Exception:
-        fail(401, "invalid_credentials", "The sign-in details could not be verified.")
-
-
 @router.get("/session")
 def session(actor=Depends(identity)):
     return {"id": actor.id, "role": actor.role, "assignment_group": actor.group}
@@ -149,7 +149,11 @@ def create_ticket(body: Intake, request: Request, actor=Depends(identity), key=D
 def list_tickets(request: Request, filters: Annotated[Filters, Query()], actor=Depends(identity)):
     check_filters(filters)
     page = request.app.state.repo.list(actor, filters)
-    page["items"] = [ticket_projection(row, actor, summary=True) for row in page["items"]]
+    page["items"] = [
+        {**ticket_projection(row, actor, summary=True), "issue_excerpt": row["description"][:160],
+         **({"review_summary": row["review_summary"]} if "review_summary" in row else {})}
+        for row in page["items"]
+    ]
     return page
 
 

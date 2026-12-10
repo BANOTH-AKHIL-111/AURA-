@@ -18,6 +18,7 @@ class Settings(BaseModel):
     kb_version: str = "aura-v1"
     approved_comparison_groups: str = ""
     app_env: str = "development"
+    local_dashboard: bool = False
     log_level: str = "INFO"
     frontend_dir: Path = Path("frontend/dist")
 

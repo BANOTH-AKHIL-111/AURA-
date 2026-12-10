@@ -92,11 +92,6 @@ class Resolution(Versioned):
     comparison_group_id: Label | None = None
 
 
-class SignIn(Input):
-    email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=1, max_length=200)
-
-
 class Filters(Input):
     q: Label | None = None
     category: Label | None = None
